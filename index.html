@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>MetroGuate - Plan Maestro de Movilidad</title>
+    
+    <!-- Dependencias Externas -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <style>
+        body, html { margin: 0; padding: 0; height: 100%; overflow: hidden; font-family: 'Inter', sans-serif; background: #ffffff; }
+        #map { height: 100%; width: 100%; z-index: 1; }
+        
+        /* Interfaz de Usuario */
+        .ui-overlay {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            z-index: 1000;
+            width: 300px;
+            background: rgba(255, 255, 255, 0.9);
+            backdrop-filter: blur(10px);
+            border-radius: 15px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.1);
+            border: 1px solid rgba(0,0,0,0.05);
+            max-height: 90vh;
+            overflow-y: auto;
+        }
+
+        /* Estilo de Estaciones */
+        .node-hub {
+            width: 22px;
+            height: 22px;
+            background: white;
+            border: 4px solid #000;
+            border-radius: 50%;
+            box-shadow: 0 0 8px rgba(0,0,0,0.2);
+        }
+
+        .node-small {
+            width: 10px;
+            height: 10px;
+            background: white;
+            border: 2px solid #444;
+            border-radius: 50%;
+        }
+
+        /* Colores de Líneas en Leyenda */
+        .line-item {
+            display: flex;
+            align-items: center;
+            padding: 8px;
+            border-radius: 8px;
+            margin-bottom: 4px;
+            cursor: pointer;
+            transition: background 0.2s;
+            font-size: 13px;
+            font-weight: 600;
+        }
+        .line-item:hover { background: rgba(0,0,0,0.05); }
+
+        .dot { width: 12px; height: 12px; border-radius: 50%; margin-right: 10px; }
+    </style>
+</head>
+<body>
+
+    <div id="map"></div>
+
+    <!-- Panel Lateral -->
+    <div class="ui-overlay p-5">
+        <div class="flex items-center gap-2 mb-4">
+            <i class="fa-solid fa-train-subway text-blue-600 text-xl"></i>
+            <h1 class="text-lg font-bold text-gray-800">MetroGuate</h1>
+        </div>
+        
+        <p class="text-[11px] text-gray-500 font-bold uppercase tracking-widest mb-4">Red de Transporte Masivo</p>
+
+        <div id="legend">
+            <!-- L1 -->
+            <div class="line-item" onclick="zoomTo([14.61, -90.51])">
+                <div class="dot bg-red-500"></div> 
+                <span class="text-red-700">L1 Roja (Norte-Sur)</span>
+            </div>
+            <!-- L2 -->
+            <div class="line-item" onclick="zoomTo([14.62, -90.54])">
+                <div class="dot bg-blue-500"></div> 
+                <span class="text-blue-700">L2 Azul (Mixco-Oriente)</span>
+            </div>
+            <!-- L3 -->
+            <div class="line-item" onclick="zoomTo([14.62, -90.52])">
+                <div class="dot bg-green-500"></div> 
+                <span class="text-green-700">L3 Verde (Periférico)</span>
+            </div>
+            <!-- L4 -->
+            <div class="line-item" onclick="zoomTo([14.60, -90.51])">
+                <div class="dot bg-yellow-500"></div> 
+                <span class="text-yellow-700">L4 Amarilla (Reforma)</span>
+            </div>
+            <!-- L5 -->
+            <div class="line-item" onclick="zoomTo([14.63, -90.48])">
+                <div class="dot bg-purple-500"></div> 
+                <span class="text-purple-700">L5 Morada (Z5-Z17)</span>
+            </div>
+            <!-- L6 -->
+            <div class="line-item" onclick="zoomTo([14.63, -90.58])">
+                <div class="dot bg-orange-500"></div> 
+                <span class="text-orange-700">L6 Naranja (Mixco Norte)</span>
+            </div>
+        </div>
+
+        <div class="mt-6 pt-4 border-t border-gray-100">
+            <h3 class="text-xs font-bold text-gray-400 uppercase mb-2">Intercambios Clave</h3>
+            <ul class="text-[12px] space-y-1 text-gray-600">
+                <li>• Centro Histórico (Conexión Total)</li>
+                <li>• El Trébol (L2, L3, L6)</li>
+                <li>• El Obelisco (L1, L2, L4)</li>
+                <li>• USAC (L1, L3)</li>
+            </ul>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <script>
+        let map;
+
+        // Nodos Principales
+        const PUNTOS = {
+            ATLANTIDA: [14.659, -90.478],
+            CENTRO: [14.636, -90.512],
+            TREBOL: [14.619, -90.531],
+            OBELISCO: [14.598, -90.513],
+            USAC: [14.587, -90.553],
+            MIXCO: [14.605, -90.585],
+            PLAZA_ESPANA: [14.610, -90.514],
+            AEROPUERTO: [14.584, -90.528]
+        };
+
+        function init() {
+            map = L.map('map', { zoomControl: false }).setView([14.62, -90.52], 13);
+            
+            // Fondo de mapa minimalista
+            L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png').addTo(map);
+
+            renderLíneas();
+        }
+
+        function drawMetroLine(coords, color, name) {
+            // Sombra de la línea
+            L.polyline(coords, { color: color, weight: 12, opacity: 0.1 }).addTo(map);
+            // Línea principal
+            L.polyline(coords, { color: color, weight: 6, opacity: 0.8 }).addTo(map);
+
+            coords.forEach(p => {
+                const isHub = Object.values(PUNTOS).some(h => h[0] === p[0] && h[1] === p[1]);
+                const icon = L.divIcon({
+                    className: 'bg-transparent',
+                    html: isHub ? `<div class="node-hub"></div>` : `<div class="node-small" style="border-color:${color}"></div>`,
+                    iconSize: isHub ? [22, 22] : [10, 10],
+                    iconAnchor: isHub ? [11, 11] : [5, 5]
+                });
+                L.marker(p, { icon: icon }).addTo(map).bindPopup(name);
+            });
+        }
+
+        function renderLíneas() {
+            // L1 ROJA
+            drawMetroLine([
+                PUNTOS.ATLANTIDA, [14.654, -90.506], PUNTOS.CENTRO, [14.622, -90.512], PUNTOS.OBELISCO, PUNTOS.USAC, [14.565, -90.575]
+            ], '#ef4444', "Línea 1 Roja");
+
+            // L2 AZUL
+            drawMetroLine([
+                [14.605, -90.610], [14.618, -90.575], PUNTOS.TREBOL, PUNTOS.CENTRO, PUNTOS.PLAZA_ESPANA, PUNTOS.OBELISCO, [14.590, -90.460]
+            ], '#3b82f6', "Línea 2 Azul");
+
+            // L3 VERDE
+            drawMetroLine([
+                [14.650, -90.530], [14.635, -90.545], PUNTOS.TREBOL, PUNTOS.USAC, [14.580, -90.530], [14.590, -90.490], [14.625, -90.485], PUNTOS.ATLANTIDA
+            ], '#22c55e', "Línea 3 Verde");
+
+            // L4 AMARILLA
+            drawMetroLine([
+                PUNTOS.AEROPUERTO, [14.590, -90.518], PUNTOS.OBELISCO, [14.605, -90.514], PUNTOS.PLAZA_ESPANA, PUNTOS.CENTRO, [14.654, -90.506]
+            ], '#eab308', "Línea 4 Amarilla");
+
+            // L5 MORADA
+            drawMetroLine([
+                [14.615, -90.495], [14.630, -90.485], [14.645, -90.465], PUNTOS.ATLANTIDA
+            ], '#a855f7', "Línea 5 Morada");
+
+            // L6 NARANJA
+            drawMetroLine([
+                [14.655, -90.575], [14.635, -90.585], PUNTOS.MIXCO, PUNTOS.TREBOL
+            ], '#f97316', "Línea 6 Naranja");
+        }
+
+        function zoomTo(coords) {
+            map.flyTo(coords, 14);
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>
